@@ -1,0 +1,132 @@
+services:
+  llama:
+    image: ghcr.io/ggml-org/llama.cpp@sha256:7749304db2a3d77d469eaebd7c7d094a54e132ad3e060955531bca4cdcba0373
+    container_name: rag-llama
+    entrypoint: ["/start.sh"]
+    command:
+      - --model
+      - /models/Qwen3-0.6B-Q4_K_M.gguf
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8080"
+      - --ctx-size
+      - "2048"
+      - --parallel
+      - "1"
+      - --threads
+      - "2"
+      - --threads-batch
+      - "2"
+      - --batch-size
+      - "256"
+      - --ubatch-size
+      - "128"
+      - --api-key-file
+      - /run/secrets/llm_key
+      - --no-webui
+      - --alias
+      - ${MODEL_NAME:-qwen3-0.6b}
+    environment:
+      HOME: /tmp
+      MODEL_SHA256: ${MODEL_SHA256}
+    volumes:
+      - ./llm/models:/models:ro
+      - ./llm/start.sh:/start.sh:ro
+      - ./secrets/llm_key:/run/secrets/llm_key:ro
+    networks:
+      - llm_net
+    expose:
+      - "8080"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    user: "1000:1000"
+    mem_limit: 1100m
+    cpus: 1.5
+    pids_limit: 256
+    stop_grace_period: 30s
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/health >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"
+
+  rag-api:
+    build: ./rag-api
+    image: ebee-rag-api:latest
+    container_name: rag-api
+    env_file: .env
+    environment:
+      LLM_URL: http://llama:8080
+      MODEL_NAME: ${MODEL_NAME:-qwen3-0.6b}
+      DB_DSN: postgresql://rag_user:${RAG_DB_PASSWORD}@db:5432/ebee_rag
+      EMBED_MODEL: BAAI/bge-small-en-v1.5
+      EMBED_DIM: "384"
+      FASTEMBED_CACHE_PATH: /models/fastembed
+      HOME: /models
+      XDG_CACHE_HOME: /models/cache
+      HF_HOME: /models/hf
+      HUGGINGFACE_HUB_CACHE: /models/hf/hub
+      TOKENIZERS_PARALLELISM: "false"
+      KEY_PEPPER_FILE: /run/secrets/key_pepper
+      LLM_API_KEY_FILE: /run/secrets/llm_key
+      RATE_LIMIT_PER_MINUTE: "10"
+      MAX_CONCURRENT: "1"
+      CHUNK_SIZE: "1200"
+      CHUNK_OVERLAP: "200"
+    volumes:
+      - ./models-cache:/models
+      - ./secrets/llm_key:/run/secrets/llm_key:ro
+      - ./secrets/key_pepper:/run/secrets/key_pepper:ro
+    networks:
+      - rag_link
+      - llm_net
+    expose:
+      - "8080"
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    user: "1000:1000"
+    mem_limit: 550m
+    cpus: 1.0
+    pids_limit: 256
+    stop_grace_period: 30s
+    depends_on:
+      llama:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 90s
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"
+
+networks:
+  rag_link:
+    external: true
+    name: rag_link
+  llm_net:
+    name: rag_llm
+    internal: true

@@ -1,0 +1,5 @@
+fastapi==0.165.0
+uvicorn[standard]==0.55.0
+httpx==0.29.0
+psycopg[binary]==3.3.9
+fastembed==0.9.1

@@ -1,0 +1,13 @@
+.env
+backups/
+models-cache/
+__pycache__/
+*.pyc
+*.pyo
+*.log
+
+secrets/*
+!secrets/.gitkeep
+
+llm/models/*
+!llm/models/.gitkeep
