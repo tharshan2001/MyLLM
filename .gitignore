@@ -1,10 +1,12 @@
 .env
 backups/
-models-cache/
 __pycache__/
 *.pyc
 *.pyo
 *.log
+
+data/*
+!data/.gitkeep
 
 secrets/*
 !secrets/.gitkeep

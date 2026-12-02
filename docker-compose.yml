@@ -1,7 +1,7 @@
 services:
   llama:
     image: ghcr.io/ggml-org/llama.cpp@sha256:7749304db2a3d77d469eaebd7c7d094a54e132ad3e060955531bca4cdcba0373
-    container_name: rag-llama
+    container_name: myllm-llama
     entrypoint: ["/start.sh"]
     command:
       - --model
@@ -63,35 +63,25 @@ services:
         max-size: "20m"
         max-file: "3"
 
-  rag-api:
-    build: ./rag-api
-    image: ebee-rag-api:latest
-    container_name: rag-api
+  api:
+    build: ./api
+    image: myllm-api:latest
+    container_name: myllm-api
     env_file: .env
     environment:
       LLM_URL: http://llama:8080
       MODEL_NAME: ${MODEL_NAME:-qwen3-0.6b}
-      DB_DSN: postgresql://rag_user:${RAG_DB_PASSWORD}@db:5432/ebee_rag
-      EMBED_MODEL: BAAI/bge-small-en-v1.5
-      EMBED_DIM: "384"
-      FASTEMBED_CACHE_PATH: /models/fastembed
-      HOME: /models
-      XDG_CACHE_HOME: /models/cache
-      HF_HOME: /models/hf
-      HUGGINGFACE_HUB_CACHE: /models/hf/hub
-      TOKENIZERS_PARALLELISM: "false"
+      MYLLM_DB: /data/myllm.db
       KEY_PEPPER_FILE: /run/secrets/key_pepper
       LLM_API_KEY_FILE: /run/secrets/llm_key
       RATE_LIMIT_PER_MINUTE: "10"
       MAX_CONCURRENT: "1"
-      CHUNK_SIZE: "1200"
-      CHUNK_OVERLAP: "200"
     volumes:
-      - ./models-cache:/models
+      - ./data:/data
       - ./secrets/llm_key:/run/secrets/llm_key:ro
       - ./secrets/key_pepper:/run/secrets/key_pepper:ro
     networks:
-      - rag_link
+      - ebee_net
       - llm_net
     expose:
       - "8080"
@@ -116,7 +106,7 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
-      start_period: 90s
+      start_period: 30s
     logging:
       driver: json-file
       options:
@@ -124,9 +114,9 @@ services:
         max-file: "3"
 
 networks:
-  rag_link:
+  ebee_net:
     external: true
-    name: rag_link
+    name: ebee-core_default
   llm_net:
-    name: rag_llm
+    name: myllm_llm
     internal: true
